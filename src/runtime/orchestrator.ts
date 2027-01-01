@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createHarness, type AgentHarness } from "../harness/adapter.js";
 import { createGitHubPr } from "../pr/github-pr.js";
+import { runPrReviewCycle } from "../pr/review-cycle.js";
 import { runInDockerSandbox } from "../sandbox/docker.js";
 import type { CompiledFactory, FsmState, RunRecord } from "../spec/schema.js";
 import { runHoldoutEvaluation } from "../verify/holdout.js";
@@ -219,11 +220,35 @@ export async function runTicket(
             `${verify.output}\n\n${holdout.output}`,
           );
         }
-        const doneMsg = record.prUrl
-          ? `PR opened: ${record.prUrl}`
-          : record.pushed
-            ? `Pushed branch ${handle.branch} to origin`
-            : `Ready for PR on branch ${handle.branch}`;
+        if (compiled.spec.guardrails.autoReview) {
+          const reviewCycle = await runPrReviewCycle(compiled, record, harness, () => {
+            const reVerify = runVerificationCommands(
+              handle.worktreePath,
+              compiled.resolvedCommands,
+              compiled.spec.sandbox,
+            );
+            if (reVerify.passed && compiled.spec.guardrails.autoPush) {
+              record.pushed = pushBranchIfOriginExists(handle.worktreePath, handle.branch);
+            }
+            return reVerify;
+          });
+          record.reviewCycles = reviewCycle.cycles;
+          record.reviewApproved = reviewCycle.approved;
+          record.merged = reviewCycle.merged;
+
+          if (!reviewCycle.approved) {
+            record.error = reviewCycle.lastComments ?? "PR review did not approve within maxReviewCycles";
+            transition("ESCALATED", "fail", `PR review escalated after ${reviewCycle.cycles} cycle(s)`);
+            return record;
+          }
+        }
+        const doneMsg = record.merged
+          ? `PR approved & merged: ${record.prUrl ?? handle.branch}`
+          : record.prUrl
+            ? `PR opened & approved: ${record.prUrl}`
+            : record.pushed
+              ? `Pushed & approved branch ${handle.branch}`
+              : `Ready for PR on branch ${handle.branch}`;
         transition("DONE", "ok", doneMsg);
       }
       return record;
