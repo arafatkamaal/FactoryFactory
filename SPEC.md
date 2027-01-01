@@ -111,5 +111,9 @@ Running `ff compile` produces:
 
 - `ff init [dir]` — Introspects the target repo and generates a starter `factory.yaml`.
 - `ff compile [config]` — Validates `factory.yaml`, introspects the repo, and emits the `.factory/` bundle.
-- `ff run --ticket <id> --title <title> [--body <body>]` — Executes a ticket through the compiled factory FSM in an isolated `git worktree`.
+- `ff run --ticket <id> --title <title> [--body <body>] [--create-pr]` — Executes a ticket through the compiled factory FSM in an isolated `git worktree`.
+- `ff poll [--dir <dir>] [--limit <n>] [--create-pr]` — Fetches open GitHub issues matching `intake.labels` via `gh` and runs each.
 - `ff status [dir]` — Lists all persisted factory runs and their current FSM states.
+- `ff serve [--port <port>] [--dir <dir>]` — Starts the HTTP dashboard, `/runs` API, and `/webhook/github` receiver.
+- `ff eval -b <benchmarks> [-c <config>]` — Benchmarks a `factory.yaml` against a list of replay tickets.
+- `ff tune -b <benchmarks> [-c <config>] [-o <out>]` — Searches candidate configurations and writes the highest-scoring `FactorySpec`.

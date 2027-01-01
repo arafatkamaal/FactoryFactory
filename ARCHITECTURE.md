@@ -96,9 +96,10 @@ Drives each ticket through an explicit Finite State Machine:
 
 ---
 
-## 5. Roadmap
+## 5. Implemented Capabilities
 
-- **Phase 1 (Current)**: `FactorySpec` DSL, Repo Introspector, Macro Expander (`bugfix`, `feature`, `dark-factory`), local `git worktree` + durable file-backed FSM runner, `ff` CLI (`init`, `compile`, `run`, `status`).
-- **Phase 2**: GitHub Issues/PR intake & `gh` automation, external holdout scenario runner, LLM-as-judge grading, token/cost telemetry.
-- **Phase 3**: Parallel DAG worker swarms, webhook daemon / durable cloud engine, live TUI/web control plane.
-- **Phase 4**: Meta-evaluation loop — replay historical tickets across candidate factory configs to auto-tune prompts and model routing.
+- **Phase 1 — Core Macro & Durable FSM**: `FactorySpec` DSL, Repo Introspector, Macro Expander (`bugfix`, `feature`, `pr-shepherd`, `migration`, `dark-factory`), local `git worktree` + atomic file-backed FSM runner, `ff` CLI (`init`, `compile`, `run`, `status`).
+- **Phase 2 — GitHub & Holdout Gates**: GitHub Issues intake (`ff poll`), evidence-linked PR creation (`--create-pr`), external holdout scenario runner (`holdoutDir`), optional LLM-as-judge, and `maxMinutesPerTicket` circuit-breaker.
+- **Phase 3 — Swarms & Control Plane**: Topological DAG swarm scheduler (`runDagSwarm`), HTTP webhook & dashboard server (`ff serve`: `/`, `/runs`, `/health`, `/webhook/github`).
+- **Phase 4 — Meta-Evolution**: Benchmark evaluator (`ff eval`) and self-tuning configuration search (`ff tune`).
+- **Docker**: Multi-stage `Dockerfile`, `docker-compose.yml`, and per-run `sandbox.mode: docker` verification.
