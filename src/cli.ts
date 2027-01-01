@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+import { Command } from "commander";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import YAML from "yaml";
+import { compileFactory, loadFactorySpec } from "./compiler/expander.js";
+import { introspectRepo } from "./introspect/introspector.js";
+import { runTicket } from "./runtime/orchestrator.js";
+import { StateStore } from "./runtime/state-store.js";
+import { FactorySpecSchema, type CompiledFactory, type MacroKind } from "./spec/schema.js";
+
+const program = new Command();
+
+program
+  .name("ff")
+  .description("FactoryFactory — an agentic macro that compiles FactorySpecs into Software Factories")
+  .version("0.1.0");
+
+program
+  .command("init")
+  .description("Introspect target repository and generate a starter factory.yaml")
+  .argument("[dir]", "Target repository directory", ".")
+  .option("-m, --macro <macro>", "Macro blueprint (bugfix|feature|pr-shepherd|migration|dark-factory)", "bugfix")
+  .action((dir: string, opts: { macro: MacroKind }) => {
+    const repoPath = path.resolve(dir);
+    const profile = introspectRepo(repoPath);
+    const spec = FactorySpecSchema.parse({
+      version: "1",
+      name: `${path.basename(repoPath)}-factory`,
+      description: `Autonomous ${opts.macro} factory for ${path.basename(repoPath)}`,
+      macro: opts.macro,
+      target: {
+        repo: ".",
+        baseBranch: profile.baseBranch,
+      },
+      verification: {
+        autoDetect: true,
+        commands: profile.detectedCommands,
+      },
+    });
+
+    const outPath = path.join(repoPath, "factory.yaml");
+    writeFileSync(outPath, YAML.stringify(spec), "utf8");
+    console.log(`Initialized ${outPath} (detected ${profile.language}/${profile.packageManager})`);
+  });
+
+program
+  .command("compile")
+  .description("Compile factory.yaml into a runnable .factory/ bundle")
+  .argument("[config]", "Path to factory.yaml", "factory.yaml")
+  .action((config: string) => {
+    const configPath = path.resolve(config);
+    const spec = loadFactorySpec(configPath);
+    const compiled = compileFactory(spec, path.dirname(configPath));
+    console.log(`Compiled ${compiled.spec.name} [${compiled.spec.macro}] -> ${compiled.repoProfile.repoPath}/.factory/`);
+    console.log(`States: ${compiled.states.join(" -> ")}`);
+  });
+
+program
+  .command("run")
+  .description("Run a ticket through the compiled factory FSM")
+  .requiredOption("-t, --ticket <id>", "Ticket ID (e.g. GH-42)")
+  .requiredOption("--title <title>", "Ticket title")
+  .option("-b, --body <body>", "Ticket description", "")
+  .option("-d, --dir <dir>", "Target repository directory", ".")
+  .action(async (opts: { ticket: string; title: string; body: string; dir: string }) => {
+    const repoPath = path.resolve(opts.dir);
+    const compiledPath = path.join(repoPath, ".factory", "compiled.json");
+    if (!existsSync(compiledPath)) {
+      console.error(`Missing ${compiledPath}. Run "ff compile" first.`);
+      process.exit(1);
+    }
+    const compiled = JSON.parse(readFileSync(compiledPath, "utf8")) as CompiledFactory;
+    const record = await runTicket(compiled, { id: opts.ticket, title: opts.title, body: opts.body });
+    console.log(`Run ${record.runId}: state=${record.state} branch=${record.branch}`);
+    if (record.error) {
+      console.error(record.error);
+      process.exit(1);
+    }
+  });
+
+program
+  .command("status")
+  .description("List persisted factory runs")
+  .argument("[dir]", "Target repository directory", ".")
+  .action((dir: string) => {
+    const store = new StateStore(path.resolve(dir));
+    const runs = store.list();
+    if (runs.length === 0) {
+      console.log("No factory runs recorded yet.");
+      return;
+    }
+    for (const r of runs) {
+      console.log(`${r.runId}\t${r.state}\t${r.ticketId}\t${r.branch}\t${r.ticketTitle}`);
+    }
+  });
+
+program.parseAsync(process.argv).catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});

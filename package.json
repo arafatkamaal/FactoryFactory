@@ -1,0 +1,27 @@
+{
+  "name": "factoryfactory",
+  "version": "0.1.0",
+  "description": "An agentic macro that compiles declarative FactorySpecs into autonomous Software Factories.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "ff": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "yaml": "^2.7.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.19",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  }
+}
