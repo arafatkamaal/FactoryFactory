@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { compileFactory, loadFactorySpec } from "./compiler/expander.js";
+import { createFactoryServer } from "./daemon/server.js";
 import { fetchGitHubIssues } from "./intake/github.js";
 import { introspectRepo } from "./introspect/introspector.js";
 import { runTicket } from "./runtime/orchestrator.js";
@@ -131,6 +132,26 @@ program
     for (const r of runs) {
       console.log(`${r.runId}\t${r.state}\t${r.ticketId}\t${r.branch}\t${r.ticketTitle}`);
     }
+  });
+
+program
+  .command("serve")
+  .description("Start the FactoryFactory HTTP webhook & dashboard control plane")
+  .option("-p, --port <port>", "HTTP port", "4040")
+  .option("-d, --dir <dir>", "Target repository directory", ".")
+  .action((opts: { port: string; dir: string }) => {
+    const repoPath = path.resolve(opts.dir);
+    const compiledPath = path.join(repoPath, ".factory", "compiled.json");
+    if (!existsSync(compiledPath)) {
+      console.error(`Missing ${compiledPath}. Run "ff compile" first.`);
+      process.exit(1);
+    }
+    const compiled = JSON.parse(readFileSync(compiledPath, "utf8")) as CompiledFactory;
+    const port = Number(opts.port);
+    const server = createFactoryServer({ port, compiled });
+    server.listen(port, () => {
+      console.log(`FactoryFactory control plane listening on http://localhost:${port}`);
+    });
   });
 
 program.parseAsync(process.argv).catch((err: unknown) => {
