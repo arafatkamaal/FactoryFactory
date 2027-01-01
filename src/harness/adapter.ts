@@ -94,3 +94,25 @@ export function createHarness(provider: HarnessProvider): AgentHarness {
   if (provider === "mock") return new MockHarness();
   return new CliHarness(provider);
 }
+
+/**
+ * Probes PATH for installed headless coding CLIs and returns the first available
+ * provider, falling back to "mock" if none are found.
+ */
+export function detectInstalledHarness(
+  hasBinary: (bin: string) => boolean = (bin) =>
+    spawnSync("which", [bin], { stdio: "ignore" }).status === 0,
+): HarnessProvider {
+  const order: Array<Exclude<HarnessProvider, "mock">> = [
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "opencode",
+  ];
+  for (const provider of order) {
+    if (hasBinary(CLI_BINARIES[provider])) {
+      return provider;
+    }
+  }
+  return "mock";
+}

@@ -5,13 +5,15 @@ import path from "node:path";
 import YAML from "yaml";
 import { compileFactory, loadFactorySpec } from "./compiler/expander.js";
 import { createFactoryServer } from "./daemon/server.js";
+import { detectInstalledHarness } from "./harness/adapter.js";
 import { fetchGitHubIssues } from "./intake/github.js";
 import { introspectRepo } from "./introspect/introspector.js";
 import { evaluateFactory, type BenchmarkTicket } from "./meta/evaluator.js";
+import { analyzeRunsForGaps } from "./meta/self-improve.js";
 import { tuneFactory } from "./meta/tuner.js";
 import { runTicket } from "./runtime/orchestrator.js";
 import { StateStore } from "./runtime/state-store.js";
-import { FactorySpecSchema, type CompiledFactory, type MacroKind } from "./spec/schema.js";
+import { FactorySpecSchema, type CompiledFactory, type HarnessProvider, type MacroKind } from "./spec/schema.js";
 
 const program = new Command();
 
@@ -25,9 +27,11 @@ program
   .description("Introspect target repository and generate a starter factory.yaml")
   .argument("[dir]", "Target repository directory", ".")
   .option("-m, --macro <macro>", "Macro blueprint (bugfix|feature|pr-shepherd|migration|dark-factory)", "bugfix")
-  .action((dir: string, opts: { macro: MacroKind }) => {
+  .option("--harness <provider>", "Agent harness (claude-code|codex|gemini-cli|opencode|mock)")
+  .action((dir: string, opts: { macro: MacroKind; harness?: HarnessProvider }) => {
     const repoPath = path.resolve(dir);
     const profile = introspectRepo(repoPath);
+    const detectedHarness = opts.harness ?? detectInstalledHarness();
     const spec = FactorySpecSchema.parse({
       version: "1",
       name: `${path.basename(repoPath)}-factory`,
@@ -37,6 +41,9 @@ program
         repo: ".",
         baseBranch: profile.baseBranch,
       },
+      harness: {
+        provider: detectedHarness,
+      },
       verification: {
         autoDetect: true,
         commands: profile.detectedCommands,
@@ -45,7 +52,9 @@ program
 
     const outPath = path.join(repoPath, "factory.yaml");
     writeFileSync(outPath, YAML.stringify(spec), "utf8");
-    console.log(`Initialized ${outPath} (detected ${profile.language}/${profile.packageManager})`);
+    console.log(
+      `Initialized ${outPath} (detected ${profile.language}/${profile.packageManager}, harness=${detectedHarness})`,
+    );
   });
 
 program
@@ -187,6 +196,21 @@ program
     const outPath = path.resolve(opts.out);
     writeFileSync(outPath, YAML.stringify(tuned.bestSpec), "utf8");
     console.log(`Tuned spec written to ${outPath} (score=${tuned.bestEval.score}, passRate=${(tuned.bestEval.passRate * 100).toFixed(0)}%)`);
+  });
+
+program
+  .command("improve")
+  .description("Analyze factory runs for gaps/failures, log lessons, and optionally trigger self-improvement")
+  .option("-d, --dir <dir>", "Target repository directory", ".")
+  .action((opts: { dir: string }) => {
+    const report = analyzeRunsForGaps(path.resolve(opts.dir));
+    console.log(`Analyzed ${report.runsAnalyzed} run(s); found ${report.findings.length} gap(s).`);
+    for (const f of report.findings) {
+      console.log(`- [${f.category}] ${f.summary} -> ${f.recommendation}`);
+    }
+    if (report.findings.length > 0) {
+      console.log(`Lessons appended to ${report.lessonsFile}`);
+    }
   });
 
 program.parseAsync(process.argv).catch((err: unknown) => {
