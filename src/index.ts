@@ -6,3 +6,6 @@ export * from "./harness/adapter.js";
 export * from "./worktree/manager.js";
 export * from "./runtime/state-store.js";
 export * from "./runtime/orchestrator.js";
+export * from "./intake/github.js";
+export * from "./pr/github-pr.js";
+export * from "./verify/holdout.js";

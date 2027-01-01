@@ -141,6 +141,9 @@ export interface RunRecord {
   worktreePath: string;
   branch: string;
   repairAttempts: number;
+  elapsedMs?: number;
+  holdoutPassed?: boolean;
+  prUrl?: string;
   createdAt: string;
   updatedAt: string;
   history: RunHistoryEntry[];

@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { compileFactory, loadFactorySpec } from "./compiler/expander.js";
+import { fetchGitHubIssues } from "./intake/github.js";
 import { introspectRepo } from "./introspect/introspector.js";
 import { runTicket } from "./runtime/orchestrator.js";
 import { StateStore } from "./runtime/state-store.js";
@@ -63,7 +64,8 @@ program
   .requiredOption("--title <title>", "Ticket title")
   .option("-b, --body <body>", "Ticket description", "")
   .option("-d, --dir <dir>", "Target repository directory", ".")
-  .action(async (opts: { ticket: string; title: string; body: string; dir: string }) => {
+  .option("--create-pr", "Push branch and open a GitHub PR via gh", false)
+  .action(async (opts: { ticket: string; title: string; body: string; dir: string; createPr: boolean }) => {
     const repoPath = path.resolve(opts.dir);
     const compiledPath = path.join(repoPath, ".factory", "compiled.json");
     if (!existsSync(compiledPath)) {
@@ -71,11 +73,47 @@ program
       process.exit(1);
     }
     const compiled = JSON.parse(readFileSync(compiledPath, "utf8")) as CompiledFactory;
-    const record = await runTicket(compiled, { id: opts.ticket, title: opts.title, body: opts.body });
+    const record = await runTicket(compiled, {
+      id: opts.ticket,
+      title: opts.title,
+      body: opts.body,
+      createPr: opts.createPr,
+    });
     console.log(`Run ${record.runId}: state=${record.state} branch=${record.branch}`);
+    if (record.prUrl) console.log(`PR: ${record.prUrl}`);
     if (record.error) {
       console.error(record.error);
       process.exit(1);
+    }
+  });
+
+program
+  .command("poll")
+  .description("Poll open GitHub issues matching intake.labels and run them")
+  .option("-d, --dir <dir>", "Target repository directory", ".")
+  .option("-l, --limit <n>", "Max issues to process", "5")
+  .option("--create-pr", "Push branch and open GitHub PRs via gh", false)
+  .action(async (opts: { dir: string; limit: string; createPr: boolean }) => {
+    const repoPath = path.resolve(opts.dir);
+    const compiledPath = path.join(repoPath, ".factory", "compiled.json");
+    if (!existsSync(compiledPath)) {
+      console.error(`Missing ${compiledPath}. Run "ff compile" first.`);
+      process.exit(1);
+    }
+    const compiled = JSON.parse(readFileSync(compiledPath, "utf8")) as CompiledFactory;
+    const issues = fetchGitHubIssues(repoPath, compiled.spec.intake.labels, Number(opts.limit));
+    if (issues.length === 0) {
+      console.log("No matching open GitHub issues found.");
+      return;
+    }
+    for (const issue of issues) {
+      const record = await runTicket(compiled, {
+        id: `GH-${issue.number}`,
+        title: issue.title,
+        body: issue.body,
+        createPr: opts.createPr,
+      });
+      console.log(`Issue #${issue.number} -> ${record.state} (${record.branch})`);
     }
   });
 

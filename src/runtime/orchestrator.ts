@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createHarness, type AgentHarness } from "../harness/adapter.js";
+import { createGitHubPr } from "../pr/github-pr.js";
 import type { CompiledFactory, FsmState, RunRecord } from "../spec/schema.js";
+import { runHoldoutEvaluation } from "../verify/holdout.js";
 import { WorktreeManager } from "../worktree/manager.js";
 import { StateStore } from "./state-store.js";
 
@@ -11,6 +13,7 @@ export interface TicketInput {
   id: string;
   title: string;
   body?: string;
+  createPr?: boolean;
 }
 
 export interface VerifyResult {
@@ -88,7 +91,11 @@ export async function runTicket(
     history: [],
   };
 
+  const startMs = Date.now();
+  const maxMs = compiled.spec.guardrails.maxMinutesPerTicket * 60_000;
+
   const transition = (next: FsmState, status: "ok" | "fail", summary: string) => {
+    record.elapsedMs = Date.now() - startMs;
     record.history.push({ state: record.state, timestamp: new Date().toISOString(), status, summary });
     record.state = next;
     store.save(record);
@@ -116,6 +123,12 @@ export async function runTicket(
   const maxRepairs = compiled.spec.guardrails.maxRepairAttempts;
 
   while (true) {
+    if (Date.now() - startMs > maxMs) {
+      record.error = `Exceeded maxMinutesPerTicket (${compiled.spec.guardrails.maxMinutesPerTicket}m)`;
+      transition("ESCALATED", "fail", record.error);
+      return record;
+    }
+
     const phase = record.repairAttempts === 0 ? "IMPLEMENT" : "REPAIR";
     const promptName = record.repairAttempts === 0 ? "implement" : "repair";
     const implRes = await harness.runPhase({
@@ -138,10 +151,40 @@ export async function runTicket(
     const verify = runVerificationCommands(handle.worktreePath, compiled.resolvedCommands);
 
     if (verify.passed) {
+      const holdout = await runHoldoutEvaluation(
+        compiled.spec.verification.holdoutDir,
+        handle.worktreePath,
+        ticket.id,
+        ticket.title,
+        compiled.spec.verification.llmJudge,
+        harness,
+      );
+      record.holdoutPassed = holdout.passed;
+
+      if (!holdout.passed) {
+        lastError = holdout.output;
+        if (record.repairAttempts >= maxRepairs) {
+          record.error = holdout.output;
+          transition("ESCALATED", "fail", `Holdout evaluation failed after ${maxRepairs} repair attempts`);
+          return record;
+        }
+        record.repairAttempts += 1;
+        transition("IMPLEMENT", "fail", `Holdout failed; starting repair attempt ${record.repairAttempts}`);
+        continue;
+      }
+
       const nextState: FsmState = compiled.states.includes("PR") ? "PR" : "DONE";
-      transition(nextState, "ok", "All verification checks passed");
+      transition(nextState, "ok", "All verification & holdout checks passed");
       if (nextState === "PR") {
-        transition("DONE", "ok", `Ready for PR on branch ${handle.branch}`);
+        if (ticket.createPr) {
+          record.prUrl = createGitHubPr(
+            handle.worktreePath,
+            compiled.spec.target.baseBranch || compiled.repoProfile.baseBranch,
+            record,
+            `${verify.output}\n\n${holdout.output}`,
+          );
+        }
+        transition("DONE", "ok", record.prUrl ? `PR opened: ${record.prUrl}` : `Ready for PR on branch ${handle.branch}`);
       }
       return record;
     }
