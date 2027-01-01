@@ -2,13 +2,13 @@
 
 **FactoryFactory is an agentic macro**: a meta-factory that compiles a declarative `factory.yaml` (`FactorySpec`) and repository introspection into a runnable, autonomous Software Factory.
 
-```text
-  factory.yaml + Target Repo ──► ff compile ──► .factory/ (FSM + Role Prompts + Verify Gates)
-                                                      │
-         ┌────────────────────────────────────────────┴────────────────────────────────────────────┐
-         ▼                                            ▼                                            ▼
-   Single Ticket (ff run)                     GitHub Issues (ff poll / serve)               Meta-Tune (ff eval / tune)
-   Isolated git worktree -> Verify -> PR      Webhook/poller -> Evidence-linked PRs         Replay benchmarks -> Best spec
+```mermaid
+flowchart TD
+    SPEC["factory.yaml + Target Repo"] --> COMP["ff compile (Repo Introspector + Macro Expander)"]
+    COMP --> BUNDLE[".factory/ Bundle (FSM + Role Prompts + Verify Gates)"]
+    BUNDLE --> RUN["Single Ticket (ff run): Worktree -> Verify -> PR"]
+    BUNDLE --> GH["GitHub Issues (ff poll / ff serve): Webhook -> Evidence PR"]
+    BUNDLE --> TUNE["Meta-Tune (ff eval / ff tune): Replay -> Best FactorySpec"]
 ```
 
 ---
