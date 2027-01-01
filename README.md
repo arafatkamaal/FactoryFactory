@@ -54,6 +54,51 @@ Control plane listens on `http://localhost:4040` (`/`, `/runs`, `/health`, `POST
 | `ff serve` | Start the HTTP dashboard, `/runs` API, and `/webhook/github` receiver. |
 | `ff eval -b <file>` | Benchmark `factory.yaml` against a JSON/YAML list of replay tickets. |
 | `ff tune -b <file>` | Search candidate `FactorySpec` variants and write `factory.tuned.yaml`. |
+| `ff improve` | Analyze `.factory/state/` for escalations/gaps and append lessons to `.factory/lessons.md`. |
+
+---
+
+## Example Usages
+
+### 1. Generate & Run a Factory from a Prompt + Task List
+```bash
+ff generate --dir /path/to/repo --run -p "Make a bugfix factory in docker to fix all of these:
+- Fix login timeout on empty token
+- Fix pagination off-by-one
+- Add healthcheck test"
+```
+
+### 2. Poll GitHub Issues & Open Evidence-Linked PRs
+```bash
+ff init /path/to/repo --macro bugfix --harness opencode
+ff compile /path/to/repo/factory.yaml
+ff poll --dir /path/to/repo --limit 5 --create-pr
+```
+
+### 3. Start the Webhook & Dashboard Control Plane
+```bash
+ff serve --dir /path/to/repo --port 4040
+# Dashboard: http://localhost:4040
+# Webhook:   POST http://localhost:4040/webhook/github
+```
+
+### 4. Compile & Run a Prebuilt Example Manifest
+```bash
+ff compile examples/dark-factory-docker.factory.yaml
+ff run --dir . --ticket DARK-1 --title "Harden auth middleware"
+```
+
+### 5. Benchmark, Auto-Tune & Self-Improve
+```bash
+ff eval -c factory.yaml -b .factory/tasks.yaml
+ff tune -c factory.yaml -b .factory/tasks.yaml -o factory.tuned.yaml
+ff improve --dir /path/to/repo
+```
+
+### 6. Run in Docker
+```bash
+TARGET_REPO=/path/to/repo GITHUB_TOKEN=ghp_... docker compose up --build
+```
 
 ---
 
