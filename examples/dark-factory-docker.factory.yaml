@@ -1,0 +1,42 @@
+version: "1"
+name: dark-factory-docker
+description: Zero-human-review Dark Factory running verification inside network-isolated Docker containers with external holdout scenarios.
+macro: dark-factory
+
+target:
+  repo: .
+  baseBranch: main
+  worktreeDir: .factory/worktrees
+
+sandbox:
+  mode: docker
+  image: node:20-bookworm-slim
+  network: none
+
+intake:
+  provider: github-issues
+  labels:
+    - dark-build
+  pollIntervalSec: 30
+
+harness:
+  provider: codex
+  modelRouting:
+    triage: fast
+    implement: frontier
+    review: frontier
+
+verification:
+  autoDetect: true
+  holdoutDir: /opt/factory-holdouts/my-service
+  llmJudge: true
+
+guardrails:
+  autonomy: dark
+  maxRepairAttempts: 5
+  maxTokensPerTicket: 500000
+  maxMinutesPerTicket: 45
+  blockedPaths:
+    - .env*
+    - "**/*secret*"
+    - .github/workflows/*

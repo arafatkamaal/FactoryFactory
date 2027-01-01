@@ -1,0 +1,35 @@
+version: "1"
+name: github-bugfix-factory
+description: Polls GitHub issues labeled auto-build, reproduces the bug, fixes it, and opens a PR.
+macro: bugfix
+
+target:
+  repo: .
+  baseBranch: main
+  worktreeDir: .factory/worktrees
+
+intake:
+  provider: github-issues
+  labels:
+    - auto-build
+    - bug
+  pollIntervalSec: 60
+
+harness:
+  provider: opencode
+  modelRouting:
+    triage: fast
+    implement: frontier
+    review: frontier
+
+verification:
+  autoDetect: true
+
+guardrails:
+  autonomy: pr-review
+  maxRepairAttempts: 3
+  maxTokensPerTicket: 250000
+  maxMinutesPerTicket: 30
+  blockedPaths:
+    - .env*
+    - "**/*secret*"

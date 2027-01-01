@@ -1,0 +1,34 @@
+version: "1"
+name: feature-swarm-factory
+description: Decomposes feature tickets into isolated worktrees and verifies lint, types, tests, and build.
+macro: feature
+
+target:
+  repo: .
+  baseBranch: main
+  worktreeDir: .factory/worktrees
+
+intake:
+  provider: local-queue
+  labels:
+    - feature
+
+harness:
+  provider: claude-code
+  modelRouting:
+    triage: fast
+    implement: frontier
+    review: frontier
+
+verification:
+  autoDetect: false
+  commands:
+    lint: npm run lint
+    typecheck: npm run typecheck
+    test: npm test
+    build: npm run build
+
+guardrails:
+  autonomy: pr-review
+  maxRepairAttempts: 4
+  maxMinutesPerTicket: 45

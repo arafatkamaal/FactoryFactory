@@ -1,0 +1,24 @@
+version: "1"
+name: pr-shepherd-factory
+description: Diagnoses failing CI checks and review comments on open PRs and pushes targeted fixes.
+macro: pr-shepherd
+
+target:
+  repo: .
+  baseBranch: main
+
+intake:
+  provider: github-issues
+  labels:
+    - ci-fix
+
+harness:
+  provider: gemini-cli
+
+verification:
+  autoDetect: true
+
+guardrails:
+  autonomy: pr-review
+  maxRepairAttempts: 3
+  maxMinutesPerTicket: 20
