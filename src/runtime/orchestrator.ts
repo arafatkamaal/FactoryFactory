@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createHarness, type AgentHarness } from "../harness/adapter.js";
 import { createGitHubPr } from "../pr/github-pr.js";
+import { runInDockerSandbox } from "../sandbox/docker.js";
 import type { CompiledFactory, FsmState, RunRecord } from "../spec/schema.js";
 import { runHoldoutEvaluation } from "../verify/holdout.js";
 import { WorktreeManager } from "../worktree/manager.js";
@@ -29,6 +30,7 @@ function readPrompt(promptsDir: string, name: string): string {
 function runVerificationCommands(
   worktreePath: string,
   commands: CompiledFactory["resolvedCommands"],
+  sandbox: CompiledFactory["spec"]["sandbox"],
 ): VerifyResult {
   const steps = [
     ["typecheck", commands.typecheck],
@@ -44,7 +46,15 @@ function runVerificationCommands(
   const logs: string[] = [];
   for (const [label, cmd] of steps) {
     try {
-      const out = execSync(cmd, { cwd: worktreePath, encoding: "utf8", stdio: "pipe" });
+      const out =
+        sandbox.mode === "docker"
+          ? runInDockerSandbox({
+              image: sandbox.image,
+              network: sandbox.network,
+              worktreePath,
+              command: cmd,
+            })
+          : execSync(cmd, { cwd: worktreePath, encoding: "utf8", stdio: "pipe" });
       logs.push(`[${label}] PASS: ${cmd}\n${out.trim()}`);
     } catch (err) {
       const e = err as { stdout?: string; stderr?: string; message: string };
@@ -148,7 +158,11 @@ export async function runTicket(
     }
 
     transition("VERIFY", "ok", implRes.output);
-    const verify = runVerificationCommands(handle.worktreePath, compiled.resolvedCommands);
+    const verify = runVerificationCommands(
+      handle.worktreePath,
+      compiled.resolvedCommands,
+      compiled.spec.sandbox,
+    );
 
     if (verify.passed) {
       const holdout = await runHoldoutEvaluation(

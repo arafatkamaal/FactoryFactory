@@ -45,6 +45,13 @@ export const FactorySpecSchema = z.object({
       worktreeDir: z.string().default(".factory/worktrees"),
     })
     .default({}),
+  sandbox: z
+    .object({
+      mode: z.enum(["local", "docker"]).default("local"),
+      image: z.string().default("node:20-bookworm-slim"),
+      network: z.enum(["none", "bridge"]).default("none"),
+    })
+    .default({}),
   intake: z
     .object({
       provider: IntakeProviderSchema.default("local-queue"),

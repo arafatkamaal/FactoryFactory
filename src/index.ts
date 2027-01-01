@@ -13,3 +13,4 @@ export * from "./pr/github-pr.js";
 export * from "./verify/holdout.js";
 export * from "./meta/evaluator.js";
 export * from "./meta/tuner.js";
+export * from "./sandbox/docker.js";
