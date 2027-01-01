@@ -80,4 +80,34 @@ verification:
     expect(record.repairAttempts).toBe(2);
     expect(phases).toEqual(["SPEC", "IMPLEMENT", "REPAIR", "REPAIR"]);
   });
+
+  it("auto-pushes the worktree branch to origin when guardrails.autoPush is enabled", async () => {
+    const bareRemote = path.join(tmpdir(), `ff-bare-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.git`);
+    mkdirSync(bareRemote, { recursive: true });
+    tempDirs.push(bareRemote);
+    execSync("git init --bare", { cwd: bareRemote, stdio: "ignore" });
+
+    const repo = makeGitRepo("ff-autopush");
+    execSync(`git remote add origin "${bareRemote}"`, { cwd: repo, stdio: "ignore" });
+
+    const spec = parseFactorySpec(`
+version: "1"
+name: autopush-factory
+macro: bugfix
+guardrails:
+  autoPush: true
+verification:
+  autoDetect: false
+`);
+    const compiled = compileFactory(spec, repo);
+    const record = await runTicket(compiled, { id: "GH-PUSH", title: "Auto push branch" });
+
+    expect(record.state).toBe("DONE");
+    expect(record.pushed).toBe(true);
+    const remoteHeads = execSync("git ls-remote --heads origin factory/GH-PUSH", {
+      cwd: repo,
+      encoding: "utf8",
+    });
+    expect(remoteHeads).toContain("refs/heads/factory/GH-PUSH");
+  });
 });

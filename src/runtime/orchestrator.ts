@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -65,6 +65,23 @@ function runVerificationCommands(
   }
 
   return { passed: true, output: logs.join("\n\n") };
+}
+
+function pushBranchIfOriginExists(worktreePath: string, branch: string): boolean {
+  try {
+    execFileSync("git", ["remote", "get-url", "origin"], {
+      cwd: worktreePath,
+      stdio: "ignore",
+    });
+  } catch {
+    return false;
+  }
+
+  execFileSync("git", ["push", "-u", "origin", branch], {
+    cwd: worktreePath,
+    stdio: "pipe",
+  });
+  return true;
 }
 
 /**
@@ -187,6 +204,10 @@ export async function runTicket(
         continue;
       }
 
+      if (compiled.spec.guardrails.autoPush) {
+        record.pushed = pushBranchIfOriginExists(handle.worktreePath, handle.branch);
+      }
+
       const nextState: FsmState = compiled.states.includes("PR") ? "PR" : "DONE";
       transition(nextState, "ok", "All verification & holdout checks passed");
       if (nextState === "PR") {
@@ -198,7 +219,12 @@ export async function runTicket(
             `${verify.output}\n\n${holdout.output}`,
           );
         }
-        transition("DONE", "ok", record.prUrl ? `PR opened: ${record.prUrl}` : `Ready for PR on branch ${handle.branch}`);
+        const doneMsg = record.prUrl
+          ? `PR opened: ${record.prUrl}`
+          : record.pushed
+            ? `Pushed branch ${handle.branch} to origin`
+            : `Ready for PR on branch ${handle.branch}`;
+        transition("DONE", "ok", doneMsg);
       }
       return record;
     }

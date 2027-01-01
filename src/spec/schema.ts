@@ -82,6 +82,7 @@ export const FactorySpecSchema = z.object({
   guardrails: z
     .object({
       autonomy: AutonomyModeSchema.default("pr-review"),
+      autoPush: z.boolean().default(true),
       maxRepairAttempts: z.number().int().min(0).max(10).default(3),
       maxTokensPerTicket: z.number().int().positive().default(250_000),
       maxMinutesPerTicket: z.number().int().positive().default(30),
@@ -150,6 +151,7 @@ export interface RunRecord {
   repairAttempts: number;
   elapsedMs?: number;
   holdoutPassed?: boolean;
+  pushed?: boolean;
   prUrl?: string;
   createdAt: string;
   updatedAt: string;
