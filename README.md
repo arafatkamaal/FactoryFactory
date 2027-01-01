@@ -46,6 +46,7 @@ Control plane listens on `http://localhost:4040` (`/`, `/runs`, `/health`, `POST
 | Command | Purpose |
 | :--- | :--- |
 | `ff init [dir]` | Introspect repo (language, package manager, test/lint/build) and write `factory.yaml`. |
+| `ff generate -p "<prompt>"` | Generate `factory.yaml` + extracted `.factory/tasks.yaml` from a natural-language prompt (`--run` executes immediately). |
 | `ff compile [config]` | Validate `factory.yaml` and emit `.factory/compiled.json` + tailored role prompts. |
 | `ff run -t <id> --title <title>` | Execute a ticket in an isolated `git worktree` (`--create-pr` opens a GitHub PR). |
 | `ff poll` | Fetch open GitHub issues matching `intake.labels` via `gh` and run each. |

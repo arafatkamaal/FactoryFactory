@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { compileFactory, loadFactorySpec } from "./compiler/expander.js";
+import { generateFactoryFromPrompt } from "./compiler/prompt-generator.js";
 import { createFactoryServer } from "./daemon/server.js";
 import { detectInstalledHarness } from "./harness/adapter.js";
 import { fetchGitHubIssues } from "./intake/github.js";
@@ -212,6 +213,49 @@ program
       console.log(`Lessons appended to ${report.lessonsFile}`);
     }
   });
+
+program
+  .command("generate")
+  .description("Generate a factory.yaml (and task queue) from a natural-language prompt")
+  .requiredOption("-p, --prompt <text>", "Natural-language description and optional task list")
+  .option("-d, --dir <dir>", "Target repository directory", ".")
+  .option("-o, --out <file>", "Output path for factory.yaml")
+  .option("--harness <provider>", "Override agent harness (claude-code|codex|gemini-cli|opencode|mock)")
+  .option("--run", "Compile and execute all extracted tasks immediately", false)
+  .action(
+    async (opts: {
+      prompt: string;
+      dir: string;
+      out?: string;
+      harness?: HarnessProvider;
+      run: boolean;
+    }) => {
+      const repoPath = path.resolve(opts.dir);
+      const generated = generateFactoryFromPrompt(opts.prompt, repoPath, {
+        harness: opts.harness,
+        outPath: opts.out,
+      });
+
+      console.log(
+        `Generated ${generated.factoryYamlPath} (macro=${generated.spec.macro}, harness=${generated.spec.harness.provider}, sandbox=${generated.spec.sandbox.mode})`,
+      );
+      if (generated.tasksYamlPath) {
+        console.log(`Extracted ${generated.tasks.length} task(s) -> ${generated.tasksYamlPath}`);
+      }
+
+      if (opts.run) {
+        const compiled = compileFactory(generated.spec, repoPath);
+        const queue =
+          generated.tasks.length > 0
+            ? generated.tasks
+            : [{ id: "PROMPT-1", title: generated.spec.description || "Prompt task", body: opts.prompt }];
+        for (const task of queue) {
+          const record = await runTicket(compiled, task);
+          console.log(`${task.id} -> ${record.state} (${record.branch})`);
+        }
+      }
+    },
+  );
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   console.error(err);
