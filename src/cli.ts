@@ -7,6 +7,8 @@ import { compileFactory, loadFactorySpec } from "./compiler/expander.js";
 import { createFactoryServer } from "./daemon/server.js";
 import { fetchGitHubIssues } from "./intake/github.js";
 import { introspectRepo } from "./introspect/introspector.js";
+import { evaluateFactory, type BenchmarkTicket } from "./meta/evaluator.js";
+import { tuneFactory } from "./meta/tuner.js";
 import { runTicket } from "./runtime/orchestrator.js";
 import { StateStore } from "./runtime/state-store.js";
 import { FactorySpecSchema, type CompiledFactory, type MacroKind } from "./spec/schema.js";
@@ -152,6 +154,39 @@ program
     server.listen(port, () => {
       console.log(`FactoryFactory control plane listening on http://localhost:${port}`);
     });
+  });
+
+program
+  .command("eval")
+  .description("Benchmark a factory.yaml against a JSON/YAML list of tickets")
+  .requiredOption("-b, --benchmarks <file>", "Path to benchmarks JSON/YAML file")
+  .option("-c, --config <config>", "Path to factory.yaml", "factory.yaml")
+  .action(async (opts: { benchmarks: string; config: string }) => {
+    const configPath = path.resolve(opts.config);
+    const spec = loadFactorySpec(configPath);
+    const raw = readFileSync(path.resolve(opts.benchmarks), "utf8");
+    const tickets = YAML.parse(raw) as BenchmarkTicket[];
+    const res = await evaluateFactory(spec, path.dirname(configPath), tickets);
+    console.log(
+      `Eval ${res.specName} [${res.macro}]: passed=${res.passedTickets}/${res.totalTickets} (${(res.passRate * 100).toFixed(0)}%) avgRepairs=${res.avgRepairs.toFixed(2)} score=${res.score}`,
+    );
+  });
+
+program
+  .command("tune")
+  .description("Auto-tune factory.yaml across candidate configurations using benchmark tickets")
+  .requiredOption("-b, --benchmarks <file>", "Path to benchmarks JSON/YAML file")
+  .option("-c, --config <config>", "Path to factory.yaml", "factory.yaml")
+  .option("-o, --out <file>", "Output path for tuned factory.yaml", "factory.tuned.yaml")
+  .action(async (opts: { benchmarks: string; config: string; out: string }) => {
+    const configPath = path.resolve(opts.config);
+    const spec = loadFactorySpec(configPath);
+    const raw = readFileSync(path.resolve(opts.benchmarks), "utf8");
+    const tickets = YAML.parse(raw) as BenchmarkTicket[];
+    const tuned = await tuneFactory(spec, path.dirname(configPath), tickets);
+    const outPath = path.resolve(opts.out);
+    writeFileSync(outPath, YAML.stringify(tuned.bestSpec), "utf8");
+    console.log(`Tuned spec written to ${outPath} (score=${tuned.bestEval.score}, passRate=${(tuned.bestEval.passRate * 100).toFixed(0)}%)`);
   });
 
 program.parseAsync(process.argv).catch((err: unknown) => {
